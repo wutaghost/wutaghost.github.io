@@ -5,7 +5,7 @@ import { P, S, T, useI18n } from '../lib/i18n'
 import { gsap, ScrollTrigger } from '../lib/smooth'
 import { pageTurn } from '../lib/transition'
 import { Cover } from '../components/Cover'
-import { CountUp, Magnetic } from '../components/ui'
+import { CountUp, Magnetic, copyText, toast } from '../components/ui'
 import { setPageNo } from '../components/Nav'
 
 export function ProjectPage() {
@@ -71,6 +71,12 @@ export function ProjectPage() {
     next
       ? pageTurn(`/work/${next.slug}`, { kicker: t('project.next'), num: String(idx + 2).padStart(2, '0'), title: next.fullTitle })
       : pageTurn('/#work', { kicker: t('project.back'), num: '02', title: t('work.title') })
+
+  const copyBibtex = async () => {
+    if (!p.bibtex) return
+    const ok = await copyText(p.bibtex)
+    toast(ok ? t('toast.bibtex') : 'BibTeX')
+  }
 
   const max = Math.max(...(p.bars?.items.map((b) => b.value) ?? [1]))
 
@@ -152,6 +158,13 @@ export function ProjectPage() {
                 </a>
               </Magnetic>
             ))}
+            {p.bibtex && (
+              <Magnetic>
+                <button type="button" className="chip mono" onClick={copyBibtex}>
+                  <T k="project.bibtex" /> ⧉
+                </button>
+              </Magnetic>
+            )}
           </span>
         </div>
       </section>
@@ -202,7 +215,20 @@ export function ProjectPage() {
         ))}
       </section>
 
-      <section className="pj-next" data-cursor="view" onClick={turn}>
+      <section
+        className="pj-next"
+        data-cursor="view"
+        role="button"
+        tabIndex={0}
+        aria-label={next ? `${t('project.next')}: ${next.fullTitle}` : t('project.back')}
+        onClick={turn}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            turn()
+          }
+        }}
+      >
         <div className="pj-next-sticky">
           <span className="mono muted">{next ? t('project.next') : t('project.more')}</span>
           <span className="pj-next-num serif">{next ? String(idx + 2).padStart(2, '0') : '→'}</span>
@@ -215,8 +241,8 @@ export function ProjectPage() {
           <span className="mono muted">
             <T k="project.keep" />
           </span>
-          <Link to="/" className="sr-only">
-            {t('project.back')}
+          <Link to={next ? `/work/${next.slug}` : '/#work'} className="sr-only" tabIndex={-1}>
+            {next ? next.fullTitle : t('project.back')}
           </Link>
         </div>
       </section>

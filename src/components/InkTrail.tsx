@@ -5,8 +5,8 @@ type Point = { x: number; y: number; time: number }
 type Mark = { from: Point; control: Point; to: Point; width: number; born: number }
 const LIFETIME = 3200
 const MAX_MARKS = 150
-const DWELL_TIME = 2000
-const DWELL_RADIUS = 10
+const DWELL_TIME = 650
+const DWELL_RADIUS = 16
 
 /** A local, click-through ink layer. No React updates, blur filters, or idle animation loop. */
 export function InkTrail({ hostRef }: { hostRef: RefObject<HTMLDivElement | null> }) {
@@ -134,7 +134,18 @@ export function InkTrail({ hostRef }: { hostRef: RefObject<HTMLDivElement | null
         y: (event.clientY - rect.top) * h / rect.height,
         time: event.timeStamp,
       }
-      if (!previous) { previous = point; midpoint = point }
+      if (!previous) {
+        previous = point
+        midpoint = point
+        // Subtle touchdown blot so the moment ink arms feels tangible.
+        marks.push({
+          from: point,
+          control: point,
+          to: { x: point.x + 0.5, y: point.y + 0.5, time: point.time },
+          width: 3.4,
+          born: performance.now(),
+        })
+      }
       pending = point
       if (!raf) raf = requestAnimationFrame(paint)
     }

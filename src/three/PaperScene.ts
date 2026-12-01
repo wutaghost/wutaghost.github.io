@@ -112,17 +112,21 @@ function paperTexture() {
     g.fillStyle = `rgba(80,65,50,${0.025 + random() * 0.04})`
     g.fillRect(random() * S, random() * S, 1 + random() * 1.4, 1 + random() * 1.4)
   }
-  // a small vermilion seal near the hem
-  g.fillStyle = 'rgba(185,75,53,0.78)'
-  g.fillRect(766, 786, 43, 49)
-  g.fillStyle = 'rgba(251,249,244,0.92)'
-  g.font = '400 25px "Noto Serif SC", serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText('遂', 787.5, 811)
+  const sealBg = g.getImageData(766, 786, 43, 49)
+  const drawSeal = () => {
+    g.putImageData(sealBg, 766, 786)
+    g.fillStyle = 'rgba(185,75,53,0.78)'
+    g.fillRect(766, 786, 43, 49)
+    g.fillStyle = 'rgba(251,249,244,0.92)'
+    g.font = '400 25px "Noto Serif SC", serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText('遂', 787.5, 811)
+  }
+  drawSeal()
   const t = new THREE.CanvasTexture(c)
   t.anisotropy = 8
-  return t
+  return { texture: t, drawSeal }
 }
 
 function shadowTexture() {
@@ -182,6 +186,7 @@ export class PaperScene {
   quality: number
   pointerAt = 0
   pointerInside = false
+  private disposed = false
 
   constructor(public canvas: HTMLCanvasElement, opts: { lowPower: boolean }) {
     this.quality = opts.lowPower ? 0.75 : 1
@@ -196,13 +201,21 @@ export class PaperScene {
     this.faceTex.minFilter = THREE.LinearFilter
     this.faceTex.magFilter = THREE.LinearFilter
 
+    const paper = paperTexture()
+    document.fonts?.load('400 25px "Noto Serif SC"', '遂').then(() => {
+      if (this.disposed) return
+      paper.drawSeal()
+      paper.texture.needsUpdate = true
+      this.renderer.render(this.scene, this.camera)
+    })
+
     this.mat = new THREE.ShaderMaterial({
       vertexShader: vert,
       fragmentShader: frag,
       side: THREE.DoubleSide,
       transparent: true,
       uniforms: {
-        uPaper: { value: paperTexture() },
+        uPaper: { value: paper.texture },
         uFace: { value: this.faceTex },
         uCard: { value: hex(getComputedStyle(canvas).getPropertyValue('--card').trim() || '#fcfaf5') },
         uFlat: { value: 0 },
@@ -353,12 +366,21 @@ export class PaperScene {
     const w = this.toWorld(px, py)
     const b = this.cloth.bounds()
     if (w.x < b.minX || w.x > b.maxX || w.y < b.minY || w.y > b.maxY) return false
-    this.cloth.poke(w.x, w.y, 0.014)
+    this.triggerMood(w.x, w.y)
+    return true
+  }
+
+  /** Cycle to the next expression (used by keyboard / mood button). */
+  cycleMood() {
+    this.triggerMood(this.cloth.cx, this.cloth.cy)
+  }
+
+  private triggerMood(wx: number, wy: number) {
+    this.cloth.poke(wx, wy, 0.014)
     const now = performance.now()
     this.override = null
     this.blinkAt = now
     this.swapAt = now + 90
-    return true
   }
 
   private currentMood(now: number): Expression {
@@ -462,6 +484,7 @@ export class PaperScene {
   }
 
   dispose() {
+    this.disposed = true
     this.geo.dispose()
     this.rim.geometry.dispose()
     this.rim.material.dispose()

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { PaperScene, type SceneState } from '../three/PaperScene'
+import type { PaperScene, SceneState } from '../three/PaperScene'
 import { moodLabel, type Expression } from '../three/face'
 import { Bento } from './Bento'
 import { gsap, reducedMotion, ScrollTrigger, isTouch } from '../lib/smooth'
@@ -16,6 +16,7 @@ export function Stage({ ready }: { ready: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<PaperScene | null>(null)
+  const measureRef = useRef<(() => void) | null>(null)
   const st = useRef<SceneState & { cards: number }>({ flat: 0, cut: 0, rect: null, cards: 0 })
   const [fits, setFits] = useState(() => matchMedia(stagedQuery).matches)
   const [webgl, setWebgl] = useState(true)
@@ -27,80 +28,100 @@ export function Stage({ ready }: { ready: boolean }) {
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
   }, [])
-  const { lang } = useI18n()
+  const { lang, t } = useI18n()
   const [mood, setMood] = useState<Expression>('calm')
 
-  // ---- WebGL scene + render loop ----
+  // ---- WebGL scene + render loop (lazy-loaded so Three.js stays out of the entry bundle) ----
   useEffect(() => {
     if (!webgl) return
-    let scene: PaperScene
-    try {
-      scene = new PaperScene(canvasRef.current!, { lowPower: isTouch || innerWidth < 760 })
-    } catch {
-      setWebgl(false)
-      return
-    }
-    sceneRef.current = scene
-    scene.onMood = setMood
-    setMood(scene.shown)
-    let visible = true
-    const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting))
-    io.observe(stageRef.current!)
+    let cancelled = false
+    let cleanup: (() => void) | undefined
 
-    const cells = [...(gridRef.current?.querySelectorAll<HTMLElement>('.cell') ?? [])]
-    let previousCards = -1
-    let renderedRest = false
-    let raf = 0
-    const loop = () => {
-      raf = requestAnimationFrame(loop)
-      const canvas = canvasRef.current
-      if (!canvas || !visible || document.hidden) return
-      const s = st.current
-      if (staged && s.cards !== previousCards) {
-        cells.forEach(cell => { cell.inert = s.cards < 1 })
-        previousCards = s.cards
-      }
-      // Once the spread is DOM, stop paying for cloth physics and an empty WebGL frame.
-      const resting = s.cut >= 1 || reducedMotion
-      if (!resting || !renderedRest) scene.frame(s, reducedMotion)
-      renderedRest = resting
-    }
-    raf = requestAnimationFrame(loop)
+    import('../three/PaperScene')
+      .then(({ PaperScene }) => {
+        if (cancelled || !canvasRef.current || !stageRef.current || !pinRef.current) return
+        let scene: PaperScene
+        try {
+          scene = new PaperScene(canvasRef.current, { lowPower: isTouch || innerWidth < 760 })
+        } catch {
+          setWebgl(false)
+          return
+        }
+        sceneRef.current = scene
+        scene.onMood = setMood
+        setMood(scene.shown)
+        measureRef.current?.()
+        let visible = true
+        const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting))
+        io.observe(stageRef.current)
 
-    const pin = pinRef.current!
-    const local = (e: PointerEvent) => {
-      const c = canvasRef.current!.getBoundingClientRect()
-      return [e.clientX - c.left, e.clientY - c.top] as const
-    }
-    const move = (e: PointerEvent) => { if (!reducedMotion && st.current.flat < 0.2) scene.pointer(...local(e)) }
-    const leave = () => scene.leave()
-    const lost = (event: Event) => { event.preventDefault(); setWebgl(false) }
-    const down = (e: PointerEvent) => {
-      if (st.current.flat > 0.2 || reducedMotion || (e.target as Element).closest('a, button')) return
-      scene.click(...local(e))
-    }
-    pin.addEventListener('pointerleave', leave)
-    canvasRef.current!.addEventListener('webglcontextlost', lost)
-    pin.addEventListener('pointermove', move)
-    pin.addEventListener('pointerdown', down)
-    const ro = new ResizeObserver(() => { scene.resize(); renderedRest = false })
-    ro.observe(canvasRef.current!)
+        const cells = [...(gridRef.current?.querySelectorAll<HTMLElement>('.cell') ?? [])]
+        let previousCards = -1
+        let renderedRest = false
+        let raf = 0
+        const loop = () => {
+          raf = requestAnimationFrame(loop)
+          const canvas = canvasRef.current
+          if (!canvas || !visible || document.hidden) return
+          const s = st.current
+          if (staged && s.cards !== previousCards) {
+            cells.forEach(cell => { cell.inert = s.cards < 1 })
+            previousCards = s.cards
+          }
+          // Once the spread is DOM, stop paying for cloth physics and an empty WebGL frame.
+          const resting = s.cut >= 1 || reducedMotion
+          if (!resting || !renderedRest) scene.frame(s, reducedMotion)
+          renderedRest = resting
+        }
+        raf = requestAnimationFrame(loop)
+
+        const pin = pinRef.current
+        const local = (e: PointerEvent) => {
+          const c = canvasRef.current!.getBoundingClientRect()
+          return [e.clientX - c.left, e.clientY - c.top] as const
+        }
+        const move = (e: PointerEvent) => { if (!reducedMotion && st.current.flat < 0.2) scene.pointer(...local(e)) }
+        const leave = () => scene.leave()
+        const lost = (event: Event) => { event.preventDefault(); setWebgl(false) }
+        const down = (e: PointerEvent) => {
+          if (st.current.flat > 0.2 || reducedMotion || (e.target as Element).closest('a, button')) return
+          scene.click(...local(e))
+        }
+        pin.addEventListener('pointerleave', leave)
+        canvasRef.current.addEventListener('webglcontextlost', lost)
+        pin.addEventListener('pointermove', move)
+        pin.addEventListener('pointerdown', down)
+        const ro = new ResizeObserver(() => { scene.resize(); renderedRest = false })
+        ro.observe(canvasRef.current)
+
+        cleanup = () => {
+          cancelAnimationFrame(raf)
+          io.disconnect()
+          ro.disconnect()
+          pin.removeEventListener('pointerleave', leave)
+          scene.canvas.removeEventListener('webglcontextlost', lost)
+          pin.removeEventListener('pointermove', move)
+          pin.removeEventListener('pointerdown', down)
+          scene.dispose()
+          sceneRef.current = null
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setWebgl(false)
+      })
+
     return () => {
-      cancelAnimationFrame(raf)
-      io.disconnect()
-      ro.disconnect()
-      pin.removeEventListener('pointerleave', leave)
-      scene.canvas.removeEventListener('webglcontextlost', lost)
-      pin.removeEventListener('pointermove', move)
-      pin.removeEventListener('pointerdown', down)
-      scene.dispose()
-      sceneRef.current = null
+      cancelled = true
+      cleanup?.()
     }
   }, [staged, webgl])
 
   // Measure the uncut spread once per layout change, preserving the original handoff.
   useEffect(() => {
-    if (!staged) return
+    if (!staged) {
+      measureRef.current = null
+      return
+    }
     const grid = gridRef.current!
     let disposed = false
     const measure = () => {
@@ -119,6 +140,7 @@ export function Stage({ ready }: { ready: boolean }) {
       const g = grid.getBoundingClientRect(), c = canvasRef.current!.getBoundingClientRect()
       st.current.rect = new DOMRect(g.left - c.left, g.top - c.top, g.width, g.height)
     }
+    measureRef.current = measure
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(grid)
@@ -126,6 +148,7 @@ export function Stage({ ready }: { ready: boolean }) {
     ScrollTrigger.addEventListener('refresh', measure)
     return () => {
       disposed = true
+      measureRef.current = null
       ro.disconnect()
       ScrollTrigger.removeEventListener('refresh', measure)
     }
@@ -259,13 +282,27 @@ export function Stage({ ready }: { ready: boolean }) {
           </div>
 
           <div className="hero-fig hero-type mono">
-            <span className="hero-mood">
-              <span className="live-dot" />
-              <P v={moodLabel[mood]} />
-            </span>
-            <span className="muted hero-hint">
-              <T k="hero.hint" />
-            </span>
+            {webgl && !reducedMotion ? (
+              <>
+                <button
+                  type="button"
+                  className="hero-mood"
+                  onClick={() => sceneRef.current?.cycleMood()}
+                  aria-label={t('hero.hint')}
+                >
+                  <span className="live-dot" />
+                  <P v={moodLabel[mood]} />
+                </button>
+                <span className="muted hero-hint">
+                  <T k="hero.hint" />
+                </span>
+              </>
+            ) : (
+              <span className="hero-mood">
+                <span className="live-dot" />
+                <P v={moodLabel[mood]} />
+              </span>
+            )}
           </div>
 
           <div className="hero-scroll mono">

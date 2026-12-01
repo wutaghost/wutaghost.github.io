@@ -63,7 +63,7 @@
 }
 .hero-name .zh {
   font-family: var(--zh-serif);
-  font-weight: 600;
+  font-weight: 400;
   font-size: 28px;
   letter-spacing: 0.12em;
 }
@@ -323,23 +323,6 @@
 .card-profile .card-main {
   gap: 6px;
 }
-.profile-ghost {
-  width: clamp(38px, 4.6vh, 52px);
-  margin-bottom: 6px;
-  transition: transform 0.8s var(--ease);
-}
-.card-profile:hover .profile-ghost {
-  transform: translateY(-6px) rotate(-6deg);
-}
-.card-profile:hover .ghost-eye {
-  animation: blink 1.6s infinite;
-  transform-origin: center;
-  transform-box: fill-box;
-}
-@keyframes blink {
-  0%, 44%, 52%, 100% { transform: scaleY(1); }
-  48% { transform: scaleY(0.1); }
-}
 .profile-id {
   margin: 0;
   font-size: clamp(54px, 8.4vh, 104px);
@@ -353,7 +336,7 @@
 }
 .profile-name .zh {
   font-family: var(--zh-serif);
-  font-weight: 600;
+  font-weight: 400;
   font-size: 22px;
   letter-spacing: 0.14em;
 }

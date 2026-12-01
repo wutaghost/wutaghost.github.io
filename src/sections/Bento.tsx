@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { profile } from '../data/profile'
 import { projects } from '../data/projects'
 import { P, S, T, useI18n } from '../lib/i18n'
-import { copyText, GhostMark, Magnetic, toast, useTilt } from '../components/ui'
+import { copyText, Magnetic, toast, useTilt } from '../components/ui'
 import { scrollTo } from '../lib/smooth'
 import { unfold } from '../lib/transition'
 import { Cover } from '../components/Cover'
@@ -96,7 +96,6 @@ export function Bento({ gridRef }: { gridRef?: React.Ref<HTMLDivElement> }) {
           <span className="mono muted">HUST · CS · 2023—2027</span>
         </div>
         <div className="card-main">
-          <GhostMark className="profile-ghost reveal" />
           <h2 className="profile-id serif reveal">{profile.id}</h2>
           <div className="profile-name reveal">
             <span className="zh">{profile.name.zh}</span>

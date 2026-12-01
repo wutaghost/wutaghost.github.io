@@ -16,6 +16,8 @@ export type Project = {
   /** Indices of equal-contribution authors (marked with *) */
   equal?: number[]
   links: { label: string; href: string }[]
+  /** Optional BibTeX citation for one-click copy on the project page */
+  bibtex?: string
   stats: { value: number; label: L10n }[]
   bars?: { title: L10n; items: { label: string; value: number }[] }
   sections: { heading: L10n; body: L10n }[]
@@ -48,6 +50,13 @@ export const projects: Project[] = [
       { label: 'GitHub', href: 'https://github.com/wutaghost/LLMscore-ICLR-OpenReview' },
       { label: 'Hugging Face', href: 'https://huggingface.co/datasets/Wutaghost/LLMscore-ICLR-OpenReview' },
     ],
+    bibtex: `@inproceedings{chen2026position,
+  title={Position: Peer Review Should Be Calibrated via LLM Scoring},
+  author={Chen, Zijin and Yu, Lesui and Liao, Xiaofei and Jin, Hai and Li, Qinbin},
+  booktitle={Proceedings of the 43rd International Conference on Machine Learning (ICML)},
+  year={2026},
+  url={https://openreview.net/forum?id=PEyouQzOLD}
+}`,
     stats: [
       { value: 22177, label: { zh: '篇论文', en: 'papers' } },
       { value: 52369, label: { zh: '条评审', en: 'reviews' } },

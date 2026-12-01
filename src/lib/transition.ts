@@ -90,20 +90,27 @@ export function pageTurn(to: string, label: TurnLabel) {
   busy = true
   const stage = document.createElement('div')
   stage.className = 'tx-turn'
-  stage.innerHTML = `
-    <div class="tx-page">
-      <div class="tx-page-shade"></div>
-      <div class="tx-page-inner">
-        <span class="mono muted">${label.kicker}</span>
-        <span class="tx-page-num serif">${label.num}</span>
-        <span class="tx-page-title serif">${label.title}</span>
-      </div>
-      <span class="tx-page-fold"></span>
-    </div>`
+  const page = document.createElement('div')
+  page.className = 'tx-page'
+  const shade = document.createElement('div')
+  shade.className = 'tx-page-shade'
+  const inner = document.createElement('div')
+  inner.className = 'tx-page-inner'
+  const kickerEl = document.createElement('span')
+  kickerEl.className = 'mono muted'
+  kickerEl.textContent = label.kicker
+  const numEl = document.createElement('span')
+  numEl.className = 'tx-page-num serif'
+  numEl.textContent = label.num
+  const titleEl = document.createElement('span')
+  titleEl.className = 'tx-page-title serif'
+  titleEl.textContent = label.title
+  inner.append(kickerEl, numEl, titleEl)
+  const fold = document.createElement('span')
+  fold.className = 'tx-page-fold'
+  page.append(shade, inner, fold)
+  stage.append(page)
   document.body.append(stage)
-  const page = stage.querySelector('.tx-page') as HTMLElement
-  const shade = stage.querySelector('.tx-page-shade') as HTMLElement
-  const inner = stage.querySelector('.tx-page-inner') as HTMLElement
 
   gsap.set(page, { transformOrigin: '100% 50%', rotationY: 100 })
   gsap.set(shade, { opacity: 0.55 })
