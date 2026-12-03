@@ -43,7 +43,7 @@ window.addEventListener('storage',e=>{if(e.key==='wutaghost-theme'&&(e.newValue=
 (out/'README.md').write_text('''# wutaghost 字标探索 · 第二轮
 
 打开 index.html 比较四版；也可在 Vite 开发服务器访问 /design/wordmark-study/index.html。
-选择仅改变本页预览，下载链接给出对应 SVG。主站已采用 A 版，正式资产位于 src/assets/wutaghost.svg。
+选择仅改变本页预览，下载链接给出对应 SVG。主站仅在首页大标题采用 A 版，其余文字保持原字体。正式资产位于 src/assets/wutaghost.svg。
 
 - A 墨色幽灵：幽灵替代 o。
 - B g 的化身：幽灵成为 g 的上部，保留下部回环。
