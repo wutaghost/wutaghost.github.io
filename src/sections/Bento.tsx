@@ -8,6 +8,7 @@ import { scrollTo } from '../lib/smooth'
 import { unfold } from '../lib/transition'
 import { Cover } from '../components/Cover'
 import { InkTrail } from '../components/InkTrail'
+import { Wordmark } from '../components/Wordmark'
 
 function Card({ area, children, className = '', cursor }: { area: string; children: ReactNode; className?: string; cursor?: string }) {
   const ref = useTilt<HTMLDivElement>(3)
@@ -96,7 +97,7 @@ export function Bento({ gridRef }: { gridRef?: React.Ref<HTMLDivElement> }) {
           <span className="mono muted">HUST · CS · 2023—2027</span>
         </div>
         <div className="card-main">
-          <h2 className="profile-id serif reveal">{profile.id}</h2>
+          <h2 className="profile-id serif reveal" aria-label={profile.id}><Wordmark /></h2>
           <div className="profile-name reveal">
             <span className="zh">{profile.name.zh}</span>
             <span className="serif en">{profile.name.en}</span>

@@ -25,6 +25,13 @@ export class Cloth {
   time = 0
   /** Smoothed turn towards the pointer; radians, limited to preserve the face. */
   facing = 0
+  private turnIntent = 0
+  /** A small paper-corner gesture, separate from the wind-driven motion. */
+  cornerLift = 0
+  /** Optional larger corner lift from the idle performance, in addition to breathing. */
+  gestureCorner = 0
+  /** Inertial load from the body's idle motion; only the free paper follows it. */
+  inertia = { x: 0, y: 0, z: 0 }
   /** wind from the pointer, world units / s */
   gust = { x: 0, y: 0, z: 0, px: 0, py: 0, r: 1, active: 0 }
 
@@ -54,8 +61,8 @@ export class Cloth {
       if (j + 1 < ny) add(k, k + nx)
       if (i + 1 < nx && j + 1 < ny) { add(k, k + nx + 1); add(k + 1, k + nx) }
       // Bending constraints suppress sub-pixel corrugations while leaving the hem flexible.
-      if (i + 2 < nx) add(k, k + 2, 0.45)
-      if (j + 2 < ny) add(k, k + nx * 2, 0.45)
+      if (i + 2 < nx) add(k, k + 2, 0.58)
+      if (j + 2 < ny) add(k, k + nx * 2, 0.58)
     }
     this.restLengths = new Float32Array(this.constraints.length)
   }
@@ -79,26 +86,43 @@ export class Cloth {
     const t = this.time
     const bob = Math.sin(t * 0.64) * 0.045
     const sway = Math.sin(t * 0.37) * 0.024
-    const tilt = -0.025 + Math.sin(t * 0.31) * 0.013
+    const tilt = -0.025 + Math.sin(t * 0.31) * 0.009 - this.facing * 0.055
     const across = u * 2 - 1
     const skirt = 1 - smooth(0.12, 0.72, v)
 
     // The silhouette is geometry, including the arch and scalloped cut edge.
     // UVs remain rectangular, so the same mesh can unfurl into the DOM spread.
     const crown = 0.13 + 0.37 * Math.sqrt(Math.max(0, 1 - across * across))
+      + across * 0.008 * (1 - across * across)
     const hem = -0.47 + 0.032 * Math.cos(u * Math.PI * 6 + 0.25)
       + 0.012 * Math.sin(u * Math.PI * 2 + 0.4)
     const taper = 0.85 + 0.15 * skirt
-    const x = (u - 0.5) * this.W * taper
-    const y = (hem + v * (crown - hem)) * this.H
-    // An elliptical dome opens into asymmetric, deeper folds below the face.
+    let x = (u - 0.5) * this.W * taper
+    let y = (hem + v * (crown - hem)) * this.H
+    // Broad, softly creased planes read as bent paper instead of satin ripples.
+    // A rounded absolute value keeps the crease normals stable on the fine mesh.
     const dome = Math.pow(Math.max(0, Math.cos(across * Math.PI / 2)), 0.72)
-      * this.W * (0.13 + 0.13 * smooth(0.3, 0.85, v))
-    const folds = (Math.sin(u * Math.PI * 5.2 + 0.3) * 0.056
-      + Math.sin(u * Math.PI * 9.5 - 0.7) * 0.018) * this.W * skirt
-    const curl = Math.pow(Math.abs(across), 8) * this.W * 0.055 * skirt
-    const wave = Math.sin(u * 7 - v * 5 - t * 0.95) * 0.017 * skirt
-    const z = dome + folds + curl + wave
+      * this.W * (0.12 + 0.12 * smooth(0.3, 0.85, v))
+    const ridge = (center: number, width: number) => {
+      const d = (u - center) / width
+      return Math.max(0, 1 - Math.sqrt(d * d + 0.012))
+    }
+    const folds = (ridge(0.23 + v * 0.025, 0.21) * 0.052
+      - ridge(0.56 - v * 0.035, 0.24) * 0.033
+      + ridge(0.82, 0.16) * 0.038) * this.W * skirt
+    const curl = Math.pow(Math.abs(across), 8) * this.W * 0.028 * skirt
+    const wave = Math.sin(u * 7 - v * 5 - t * 0.95) * 0.007 * skirt
+    let z = dome + folds + curl + wave
+
+    // Rotate the lower-right triangle around its diagonal hinge. This preserves
+    // a thin paper edge instead of inflating a bump when the corner lifts.
+    const slope = 1.15 * this.W / this.H
+    const hingeLength = Math.hypot(1, slope)
+    const distance = Math.max(0, u - 0.76 - v * 1.15) * this.W / hingeLength
+    const angle = 0.38 + this.cornerLift * 0.68
+    x += distance * (Math.cos(angle) - 1) / hingeLength
+    y -= distance * (Math.cos(angle) - 1) * slope / hingeLength
+    z += distance * Math.sin(angle)
     const ry = y - this.H * 0.27
     const xx = x * Math.cos(tilt) - ry * Math.sin(tilt)
     out[0] = this.cx + xx * Math.cos(this.facing) + z * Math.sin(this.facing) + sway
@@ -113,8 +137,13 @@ export class Cloth {
    */
   step(dt: number, flat: number, rect: Rect | null, calm: boolean) {
     this.time += calm ? 0 : dt
-    const turn = calm ? 0 : Math.max(-0.16, Math.min(0.16, (this.gust.px - this.cx) * 0.04 * this.gust.active))
-    this.facing += (turn - this.facing) * 0.035
+    const turn = calm ? 0 : Math.max(-0.22, Math.min(0.22, (this.gust.px - this.cx) * 0.065 * this.gust.active))
+    // Two gentle stages give the eyes time to lead before the body follows.
+    // Exponential damping keeps the return to rest independent of frame rate.
+    this.turnIntent += (turn - this.turnIntent) * (1 - Math.exp(-dt * 5))
+    this.facing += (this.turnIntent - this.facing) * (1 - Math.exp(-dt * 2.6))
+    const phase = this.time % 13
+    this.cornerLift = calm ? 0 : Math.max(this.gestureCorner, smooth(3.6, 4.8, phase) * (1 - smooth(5.1, 6.8, phase)))
     const { nx, ny, pos, prev, anchor } = this
     const n = nx * ny
     const t = this.time
@@ -134,9 +163,12 @@ export class Cloth {
       const o = k * 3
       const x = pos[o], y = pos[o + 1], z = pos[o + 2]
       // idle breeze, stronger towards the hem
-      let ax = Math.sin(t * 1.3 + v * 4.0 + u * 2.0) * 0.10 * free * air
-      let az = (Math.sin(t * 1.7 + u * 6.0 - v * 3.0) * 0.12 + Math.sin(t * 0.7 + u * 3.1) * 0.05) * free * air
+      let ax = Math.sin(t * 1.3 + v * 4.0 + u * 2.0) * 0.065 * free * air
+      let az = (Math.sin(t * 1.7 + u * 6.0 - v * 3.0) * 0.075 + Math.sin(t * 0.7 + u * 3.1) * 0.03) * free * air
       let ay = g * free
+      ax += this.inertia.x * free * air
+      ay += this.inertia.y * free * air
+      az += this.inertia.z * free * air
       // pointer gust
       const dx = x - G.px, dy = y - G.py
       const fall = Math.exp(-(dx * dx + dy * dy) / r2) * air * (0.12 + free * 0.88)
@@ -189,7 +221,8 @@ export class Cloth {
           tz += (0 - tz) * fe
         }
         // A weak shape-restoring spring prevents the free hem folding across the face.
-        const a = Math.max(0.045, anchor[k], fe) * (fe > 0.995 ? 1 : 0.9)
+        const corner = smooth(0.75, 0.95, i / (nx - 1)) * (1 - smooth(0.04, 0.2, j / (ny - 1)))
+        const a = Math.max(0.06 + corner * 0.09, anchor[k], fe) * (fe > 0.995 ? 1 : 0.9)
         if (a <= 0) continue
         pos[o] += (tx - pos[o]) * a
         pos[o + 1] += (ty - pos[o + 1]) * a

@@ -70,7 +70,7 @@ export class Face {
 
     let lx = f.look.x, ly = f.look.y
     if (e === 'shy') (lx = 0.75), (ly = -0.55)
-    const ox = lx * 7, oy = -ly * 5
+    const ox = lx * 11, oy = -ly * 7
 
     this[e](f, ox, oy)
   }

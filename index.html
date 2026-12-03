@@ -6,6 +6,17 @@
     <title>wutaghost — 俞乐遂 Lesui Yu</title>
     <meta name="description" content="wutaghost · 俞乐遂 Lesui Yu — Developer & Creative. CS @ HUST. AI4OpenReview · RSI · AI4Science." />
     <meta name="theme-color" content="#F4F1EA" />
+    <script>
+      // Resolve before the first paint, so a saved dark theme never flashes white.
+      (() => {
+        let saved;
+        try { saved = localStorage.getItem('wutaghost-theme'); } catch {}
+        const theme = saved === 'dark' || saved === 'light' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#292b33' : '#f2efe7';
+      })();
+    </script>
     <link rel="icon" href="/ghost.svg" type="image/svg+xml" />
   </head>
   <body>

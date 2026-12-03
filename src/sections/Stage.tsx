@@ -7,10 +7,13 @@ import { P, T, useI18n } from '../lib/i18n'
 import { profile } from '../data/profile'
 import { setPageNo } from '../components/Nav'
 import { GhostMark } from '../components/ui'
+import { Wordmark } from '../components/Wordmark'
 
 const stagedQuery = '(min-width: 1100px) and (min-height: 680px)'
 
 export function Stage({ ready }: { ready: boolean }) {
+  const readyRef = useRef(ready)
+  readyRef.current = ready
   const stageRef = useRef<HTMLElement>(null)
   const pinRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -70,7 +73,7 @@ export function Stage({ ready }: { ready: boolean }) {
           }
           // Once the spread is DOM, stop paying for cloth physics and an empty WebGL frame.
           const resting = s.cut >= 1 || reducedMotion
-          if (!resting || !renderedRest) scene.frame(s, reducedMotion)
+          if (!resting || !renderedRest) scene.frame(s, reducedMotion, readyRef.current && window.scrollY < 24)
           renderedRest = resting
         }
         raf = requestAnimationFrame(loop)
@@ -82,12 +85,19 @@ export function Stage({ ready }: { ready: boolean }) {
         }
         const move = (e: PointerEvent) => { if (!reducedMotion && st.current.flat < 0.2) scene.pointer(...local(e)) }
         const leave = () => scene.leave()
+        // Touch has no hover/leave cycle; releasing it should let the ghost settle.
+        const release = (e: PointerEvent) => { if (e.pointerType !== 'mouse') leave() }
+        const hide = () => { if (document.hidden) leave() }
         const lost = (event: Event) => { event.preventDefault(); setWebgl(false) }
         const down = (e: PointerEvent) => {
           if (st.current.flat > 0.2 || reducedMotion || (e.target as Element).closest('a, button')) return
           scene.click(...local(e))
         }
         pin.addEventListener('pointerleave', leave)
+        pin.addEventListener('pointercancel', leave)
+        pin.addEventListener('pointerup', release)
+        window.addEventListener('blur', leave)
+        document.addEventListener('visibilitychange', hide)
         canvasRef.current.addEventListener('webglcontextlost', lost)
         pin.addEventListener('pointermove', move)
         pin.addEventListener('pointerdown', down)
@@ -99,6 +109,10 @@ export function Stage({ ready }: { ready: boolean }) {
           io.disconnect()
           ro.disconnect()
           pin.removeEventListener('pointerleave', leave)
+          pin.removeEventListener('pointercancel', leave)
+          pin.removeEventListener('pointerup', release)
+          window.removeEventListener('blur', leave)
+          document.removeEventListener('visibilitychange', hide)
           scene.canvas.removeEventListener('webglcontextlost', lost)
           pin.removeEventListener('pointermove', move)
           pin.removeEventListener('pointerdown', down)
@@ -256,11 +270,7 @@ export function Stage({ ready }: { ready: boolean }) {
           </div>
           <h1 className="hero-word serif hero-type" aria-label={profile.id}>
             <span className="line-mask">
-              {[...profile.id].map((c, i) => (
-                <span key={i} aria-hidden>
-                  {c}
-                </span>
-              ))}
+              <span><Wordmark /></span>
             </span>
           </h1>
 

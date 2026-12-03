@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Digits, GhostMark, LangToggle, Magnetic } from './ui'
+import { Digits, LangToggle, Magnetic } from './ui'
 import { T, S } from '../lib/i18n'
 import { reducedMotion, gsap, lenis, scrollTo } from '../lib/smooth'
 import { pageTurn } from '../lib/transition'
 import { useI18n } from '../lib/i18n'
 import { profile } from '../data/profile'
+import { ThemeToggle } from './ThemeToggle'
+import { Wordmark } from './Wordmark'
 
 /* --------- journal page number shared across the app --------- */
 
@@ -39,14 +41,14 @@ export function Nav() {
       <a
         href="/"
         className="nav-brand"
+        aria-label={profile.id}
         onClick={(e) => {
           e.preventDefault()
           if (home) scrollTo(0)
           else pageTurn('/', { kicker: t('nav.index'), num: '00', title: profile.id })
         }}
       >
-        <GhostMark />
-        <span className="mono">{profile.id}</span>
+        <Wordmark />
       </a>
       <nav className="nav-links mono">
         <a href="/#work" className="u-link" onClick={jump('work')}>
@@ -69,6 +71,7 @@ export function Nav() {
         <Magnetic strength={0.25}>
           <LangToggle />
         </Magnetic>
+        <ThemeToggle />
       </div>
     </header>
   )
@@ -90,7 +93,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       return
     }
     lenis?.stop()
-    const word = el.querySelectorAll('.intro-word span')
+    const word = el.querySelectorAll('.intro-word > span')
     const bar = el.querySelector('.intro-bar i')
     const tl = gsap.timeline({ paused: true })
     tl.from(word, { yPercent: 110, stagger: 0.035, duration: 0.45, ease: 'expo.out' })
@@ -117,9 +120,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
     <div className="intro" ref={ref} aria-hidden>
       <div className="intro-inner">
         <div className="intro-word">
-          {[...profile.id].map((c, i) => (
-            <span key={i}>{c}</span>
-          ))}
+          <span><Wordmark /></span>
         </div>
         <div className="intro-bar">
           <i />

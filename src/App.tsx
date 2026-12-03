@@ -5,6 +5,7 @@ import { bindNavigate } from './lib/transition'
 import { Cursor, Toast } from './components/ui'
 import { Intro, Nav } from './components/Nav'
 import { Home } from './pages/Home'
+import { ThemeProvider } from './lib/theme'
 
 const ProjectPage = lazy(() => import('./pages/ProjectPage').then((m) => ({ default: m.ProjectPage })))
 
@@ -34,9 +35,11 @@ function Shell() {
 export function App() {
   return (
     <I18nProvider>
-      <BrowserRouter>
-        <Shell />
-      </BrowserRouter>
+      <ThemeProvider>
+        <BrowserRouter>
+          <Shell />
+        </BrowserRouter>
+      </ThemeProvider>
     </I18nProvider>
   )
 }

@@ -1,0 +1,29 @@
+.wordmark {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3611 / 1080;
+  background: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+}
+.nav-brand { width: 142px; }
+.hero-word { bottom: 12px; font-size: inherit; line-height: 0; }
+.hero-word .line-mask { padding: 0; }
+/* Limit height on wide, short windows to leave space below the paper ghost. */
+.hero-word .line-mask > span { width: min(80vw, 108svh); }
+.profile-id { max-width: 100%; }
+.profile-id .wordmark { width: 3.65em; max-width: 100%; }
+.intro-word { width: clamp(220px, 36vw, 480px); line-height: 0; }
+.intro-word > span { width: 100%; }
+
+/* Glow belongs outside the alpha mask, so the outline can cast a soft halo. */
+[data-theme='dark'] .hero-word .line-mask { filter: drop-shadow(0 0 18px #dce3ff26); }
+[data-theme='dark'] .nav-brand { filter: drop-shadow(0 0 5px #dce3ff38); }
+[data-theme='dark'] .profile-id { filter: drop-shadow(0 0 12px #dce3ff16); }
+@media (max-width: 440px) {
+  .nav-brand { width: 130px; }
+}

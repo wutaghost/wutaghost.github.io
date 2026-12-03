@@ -23,7 +23,7 @@ function Scatter() {
   const Y = (v: number) => 380 - v * 340
   return (
     <svg viewBox="0 0 600 420" preserveAspectRatio="xMidYMid slice" className="cover-svg">
-      <rect width="600" height="420" fill="var(--ink)" />
+      <rect width="600" height="420" fill="var(--art-bg)" />
       {Array.from({ length: 9 }, (_, i) => (
         <line key={i} x1={40 + i * 65} y1="30" x2={40 + i * 65} y2="390" stroke="#ffffff10" />
       ))}

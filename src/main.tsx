@@ -10,6 +10,8 @@ import './styles/base.css'
 import './styles/stage.css'
 import './styles/pages.css'
 import './styles/refinement.css'
+import './styles/theme.css'
+import './styles/wordmark.css'
 import './lib/smooth'
 import { App } from './App'
 

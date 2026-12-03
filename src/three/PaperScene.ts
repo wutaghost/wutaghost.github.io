@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Cloth, type Rect } from './cloth'
 import { PaperSurface } from './PaperSurface'
 import { Face, expressions, type Expression } from './face'
+import { IdleMotion } from './idle'
 
 const hex = (h: string) => {
   const n = parseInt(h.slice(1), 16)
@@ -25,6 +26,8 @@ const frag = /* glsl */ `
 uniform sampler2D uPaper;
 uniform sampler2D uFace;
 uniform vec3 uCard;
+uniform vec3 uSheet;
+uniform float uNight;
 uniform float uFlat;
 uniform float uOpacity;
 uniform sampler2D uCrease;
@@ -35,7 +38,6 @@ uniform vec2 uLook;
 varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vView;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void main() {
   float ghost = 1.0 - uFlat;
@@ -46,17 +48,18 @@ void main() {
   vec3 back = normalize(vec3(1.0, 0.6, -0.5));
   vec3 tex = texture2D(uPaper, vUv).rgb;
 
-  // Broad diffuse illumination and grazing fibre sheen, without a plastic hotspot.
+  // Matte, uncoated stock: broad fill light and a restrained warm edge.
+  // Mipmapped fibres stay quiet as the sheet moves, without pixel-sized sparkle.
   float diffuse = max(0.0, dot(n, key));
   float grazing = pow(1.0 - abs(dot(n, view)), 2.4);
   float transmission = pow(max(0.0, dot(-n, back)), 2.0);
-  float tooth = hash(floor(vUv * vec2(1400.0 * uAspect, 1400.0)));
-  vec3 base = uCard * tex * (0.997 + 0.006 * tooth);
-  vec3 lit = base * (0.68 + 0.33 * diffuse);
-  lit += vec3(1.0, 0.93, 0.80) * transmission * 0.075;
-  lit += vec3(1.0, 0.97, 0.89) * grazing * 0.095;
-  // Fibre detail becomes visible only where light rakes over the surface.
-  lit += (tex - vec3(0.986)) * grazing * 0.22;
+  vec3 base = uSheet * tex;
+  vec3 lit = base * (0.79 + 0.21 * diffuse);
+  lit += vec3(1.0, 0.93, 0.80) * transmission * 0.035;
+  lit += vec3(1.0, 0.97, 0.89) * grazing * 0.018;
+  lit += (tex - vec3(0.986)) * grazing * 0.12;
+  // A silver grazing light follows the folds, then fades as the paper flattens.
+  lit += vec3(0.88, 0.92, 1.0) * grazing * uNight * 0.10;
   if (!gl_FrontFacing) lit *= vec3(0.97, 0.955, 0.93);
   vec3 col = mix(lit, uCard, uFlat);
 
@@ -95,12 +98,12 @@ function paperTexture() {
     g.fillStyle = grd
     g.fillRect(x - r, y - r, r * 2, r * 2)
   }
-  // fibres
-  for (let i = 0; i < 2400; i++) {
+  // Short, irregular fibres supply texture without a repeating procedural pattern.
+  for (let i = 0; i < 3400; i++) {
     const x = random() * S, y = random() * S
     const a = random() * Math.PI
-    const l = 3 + random() * 16
-    g.strokeStyle = random() < 0.85 ? `rgba(110,92,70,${0.015 + random() * 0.025})` : `rgba(255,255,255,${0.15 + random() * 0.15})`
+    const l = 2 + random() * 12
+    g.strokeStyle = random() < 0.85 ? `rgba(110,92,70,${0.025 + random() * 0.04})` : `rgba(255,255,255,${0.15 + random() * 0.15})`
     g.lineWidth = 0.5 + random() * 0.7
     g.beginPath()
     g.moveTo(x, y)
@@ -111,6 +114,17 @@ function paperTexture() {
   for (let i = 0; i < 65; i++) {
     g.fillStyle = `rgba(80,65,50,${0.025 + random() * 0.04})`
     g.fillRect(random() * S, random() * S, 1 + random() * 1.4, 1 + random() * 1.4)
+  }
+  // A quiet paired impression follows the geometric dog-ear hinge (canvas Y is
+  // opposite to mesh V). Its highlight and shadow suggest compressed paper fibres.
+  const creaseX = 0.76 * S, creaseY = (1 - (1 - 0.76) / 1.15) * S
+  for (const [offset, color] of [[0, 'rgba(110,92,70,0.10)'], [-2, 'rgba(255,255,255,0.7)']] as const) {
+    g.strokeStyle = color
+    g.lineWidth = 1.5
+    g.beginPath()
+    g.moveTo(creaseX + offset, S)
+    g.lineTo(S + offset, creaseY)
+    g.stroke()
   }
   const sealBg = g.getImageData(766, 786, 43, 49)
   const drawSeal = () => {
@@ -151,6 +165,11 @@ export type SceneState = {
 export class PaperScene {
   renderer: THREE.WebGLRenderer
   scene = new THREE.Scene()
+  body = new THREE.Group()
+  idle = new IdleMotion()
+  private ray = new THREE.Raycaster()
+  private hitPointer = new THREE.Vector2()
+  private headProbe = new THREE.Vector3()
   camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100)
   cloth!: Cloth
   surface!: PaperSurface
@@ -194,6 +213,8 @@ export class PaperScene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, opts.lowPower ? 1.25 : 1.5))
     this.renderer.setClearColor(0x000000, 0)
     this.camera.position.set(0, 0, 12)
+    this.camera.updateMatrixWorld()
+    this.scene.add(this.body)
 
     this.creaseTex = new THREE.CanvasTexture(this.creaseCanvas)
     this.faceTex = new THREE.CanvasTexture(this.face.canvas)
@@ -218,6 +239,8 @@ export class PaperScene {
         uPaper: { value: paper.texture },
         uFace: { value: this.faceTex },
         uCard: { value: hex(getComputedStyle(canvas).getPropertyValue('--card').trim() || '#fcfaf5') },
+        uSheet: { value: hex('#fcfaf5') },
+        uNight: { value: 0 },
         uFlat: { value: 0 },
         uOpacity: { value: 1 },
         uCrease: { value: this.creaseTex },
@@ -236,6 +259,18 @@ export class PaperScene {
     this.shadow.position.z = -2
     this.scene.add(this.shadow)
     this.resize()
+    this.syncTheme()
+    window.addEventListener('themechange', this.syncTheme)
+  }
+
+  private syncTheme = () => {
+    const palette = getComputedStyle(this.canvas)
+    for (const [uniform, token, fallback] of [['uCard', '--card', '#fcfaf5'], ['uSheet', '--sheet', '#fcfaf5'], ['uRed', '--red', '#b94b35']]) {
+      this.mat.uniforms[uniform].value.copy(hex(palette.getPropertyValue(token).trim() || fallback))
+    }
+    this.mat.uniforms.uNight.value = document.documentElement.dataset.theme === 'dark' ? 1 : 0
+    // Also repaint when reduced motion has put the animation loop to rest.
+    this.renderer.render(this.scene, this.camera)
   }
 
   /** world units per CSS pixel on the z=0 plane */
@@ -248,6 +283,8 @@ export class PaperScene {
   }
 
   resize() {
+    // Pointer coordinates belong to the old projection after a viewport change.
+    this.leave()
     const r = this.canvas.getBoundingClientRect()
     this.w = Math.max(1, r.width)
     this.h = Math.max(1, r.height)
@@ -272,9 +309,9 @@ export class PaperScene {
 
   private buildCloth(nx: number, ny: number, W: number, H: number) {
     if (this.mesh) {
-      this.scene.remove(this.mesh)
+      this.body.remove(this.mesh)
       this.geo.dispose()
-      this.scene.remove(this.rim)
+      this.body.remove(this.rim)
       this.rim.geometry.dispose()
       this.rim.material.dispose()
     }
@@ -287,7 +324,7 @@ export class PaperScene {
     this.geo = g
     this.mesh = new THREE.Mesh(g, this.mat)
     this.mesh.frustumCulled = false
-    this.scene.add(this.mesh)
+    this.body.add(this.mesh)
 
     // A narrow geometric ribbon closes the cut edge; it follows the simulated shell.
     this.edgeIndices = this.surface.edgeIndices
@@ -299,9 +336,9 @@ export class PaperScene {
       rimIndex.push(a, b, a + 1, b, b + 1, a + 1)
     }
     rimGeo.setIndex(rimIndex)
-    this.rim = new THREE.Mesh(rimGeo, new THREE.MeshBasicMaterial({ color: '#e1d6c2', side: THREE.DoubleSide, transparent: true }))
+    this.rim = new THREE.Mesh(rimGeo, new THREE.MeshBasicMaterial({ color: '#d8cbb5', side: THREE.DoubleSide, transparent: true }))
     this.rim.frustumCulled = false
-    this.scene.add(this.rim)
+    this.body.add(this.rim)
   }
 
   /** Draw dashed cut lines along the internal edges of the given cells (uv fractions). */
@@ -363,10 +400,16 @@ export class PaperScene {
 
   /** Click on the sheet → blink into the next expression. Returns true on hit. */
   click(px: number, py: number) {
-    const w = this.toWorld(px, py)
-    const b = this.cloth.bounds()
-    if (w.x < b.minX || w.x > b.maxX || w.y < b.minY || w.y > b.maxY) return false
-    this.triggerMood(w.x, w.y)
+    // Raycast the current pose: the ghost remains clickable while leaning or
+    // hopping, and empty corners of its old bounding rectangle are no longer hits.
+    this.hitPointer.set(px / this.w * 2 - 1, 1 - py / this.h * 2)
+    this.mesh.updateWorldMatrix(true, false)
+    this.geo.computeBoundingSphere()
+    this.ray.setFromCamera(this.hitPointer, this.camera)
+    const hit = this.ray.intersectObject(this.mesh, false)[0]
+    if (!hit) return false
+    const local = this.mesh.worldToLocal(hit.point.clone())
+    this.triggerMood(local.x, local.y)
     return true
   }
 
@@ -378,6 +421,7 @@ export class PaperScene {
   private triggerMood(wx: number, wy: number) {
     this.cloth.poke(wx, wy, 0.014)
     const now = performance.now()
+    this.lastPointer = now
     this.override = null
     this.blinkAt = now
     this.swapAt = now + 90
@@ -385,7 +429,7 @@ export class PaperScene {
 
   private currentMood(now: number): Expression {
     if (this.override && now > this.override.until) this.override = null
-    if (!this.override && now - this.lastPointer > 24000) this.override = { e: 'sleepy', until: Infinity }
+    if (!this.override && now - this.lastPointer > 75000) this.override = { e: 'sleepy', until: Infinity }
     return this.override?.e ?? expressions[this.expression]
   }
 
@@ -407,11 +451,29 @@ export class PaperScene {
     this.open = open
   }
 
-  frame(state: SceneState, calm: boolean) {
+  frame(state: SceneState, calm: boolean, idleAllowed = true) {
     const now = performance.now()
     const dt = Math.min(0.1, (now - this.last) / 1000)
     this.last = now
     const cloth = this.cloth
+    const baseMood = calm ? expressions[this.expression] : this.currentMood(now)
+    const pose = this.idle.step(dt, idleAllowed && state.flat < 0.01 && baseMood !== 'sleepy', now - this.lastPointer < 1200, calm)
+    // Expose the visible animation phase for browser checks without another timer.
+    const idleState = calm ? 'reduced' : !idleAllowed ? 'paused' : baseMood === 'sleepy' ? 'sleeping' : this.idle.gesture ?? 'rest'
+    const idlePhase = `${idleState}:${Math.floor(this.idle.elapsed)}`
+    if (this.canvas.dataset.idle !== idlePhase) this.canvas.dataset.idle = idlePhase
+    // Blend all body motion away early in the paper-to-grid morph. At flat=1,
+    // both the surface and its transform land exactly on the DOM card plane.
+    const morph = Math.min(1, Math.max(0, state.flat / 0.32))
+    const poseWeight = (1 - morph * morph * (3 - 2 * morph)) * (this.w < 760 ? 0.7 : 1)
+    cloth.gestureCorner = pose.corner * poseWeight
+    // Accelerating the body leaves the loose hem behind. The bounded reaction
+    // travels through the same cloth solver as the breeze, with no second loop.
+    const inertia = this.idle.acceleration
+    const bound = (v: number) => THREE.MathUtils.clamp(v * poseWeight, -6, 6)
+    cloth.inertia.x = bound(-inertia.x * cloth.W * 1.8 + inertia.roll * cloth.H * 0.6)
+    cloth.inertia.y = bound(-inertia.y * cloth.H * 1.4)
+    cloth.inertia.z = bound(inertia.yaw * cloth.W * 0.7 - this.idle.velocity.y * cloth.H)
 
     let rect: Rect | null = null
     if (state.rect && state.flat > 0) {
@@ -420,7 +482,7 @@ export class PaperScene {
     }
 
     const G = cloth.gust
-    G.active += ((this.pointerInside && !calm ? 1 : 0) - G.active) * (1 - Math.exp(-dt * 8))
+    G.active += ((this.pointerInside && !calm && !this.idle.gesture ? 1 : 0) - G.active) * (1 - Math.exp(-dt * 8))
     const step = 1 / 60
     this.acc += dt
     let steps = 0
@@ -443,11 +505,24 @@ export class PaperScene {
     u.uCut.value = state.cut
     const b = cloth.bounds()
     const hx = (b.minX + b.maxX) / 2, hy = b.maxY - cloth.H * 0.3
+    // Keep a buoyant hop below the navigation, including short desktop windows.
+    this.headProbe.set(hx, b.maxY, cloth.W * 0.24).project(this.camera)
+    const clearance = Math.max(0, ((1 - this.headProbe.y) * this.h / 2 - 86) * this.unit * 0.9)
+    const rise = Math.min(pose.y * cloth.H * poseWeight, clearance)
+    this.mesh.position.set(-cloth.cx, -cloth.cy, 0)
+    this.rim.position.copy(this.mesh.position)
+    this.body.position.set(cloth.cx + pose.x * cloth.W * poseWeight, cloth.cy + rise, 0)
+    this.body.rotation.set(pose.pitch * poseWeight, pose.yaw * poseWeight, pose.roll * poseWeight)
     const look = u.uLook.value as THREE.Vector2
-    look.x += ((this.pointerInside ? Math.max(-1, Math.min(1, (this.mouse.wx - hx) / 2.5)) : 0) - look.x) * (1 - Math.exp(-dt * 7))
-    look.y += ((this.pointerInside ? Math.max(-1, Math.min(1, (this.mouse.wy - hy) / 2.5)) : 0) - look.y) * (1 - Math.exp(-dt * 7))
+    const watching = this.pointerInside && !calm && !this.idle.gesture
+    const attentionRate = watching ? 13 : 3.5
+    look.x += ((watching ? Math.max(-1, Math.min(1, (this.mouse.wx - hx) / 2.1)) : pose.lookX * poseWeight) - look.x) * (1 - Math.exp(-dt * attentionRate))
+    look.y += ((watching ? Math.max(-1, Math.min(1, (this.mouse.wy - hy) / 2.1)) : pose.lookY * poseWeight) - look.y) * (1 - Math.exp(-dt * attentionRate))
 
-    const mood = calm ? expressions[this.expression] : this.currentMood(now)
+    // Temporary expressions accompany the performance, then restore the user's mood.
+    const acting = this.idle.elapsed
+    const mood = this.idle.gesture === 'hop' && acting > 0.9 && acting < 3.4 ? 'happy'
+      : this.idle.gesture === 'wave' && acting > 1.1 && acting < 3.8 ? 'wink' : baseMood
     if (mood !== this.shown) {
       this.shown = mood
       this.changedAt = now
@@ -464,7 +539,7 @@ export class PaperScene {
     const edge = this.rim.geometry.attributes.position
     const normals = this.geo.attributes.normal
     this.edgeIndices.forEach((k, i) => {
-      const thickness = 0.007 * (1 - state.flat)
+      const thickness = cloth.W * 0.0015 * (1 - state.flat)
       for (let side = 0; side < 2; side++) {
         const sign = side ? -1 : 1
         edge.setXYZ(i * 2 + side,
@@ -475,16 +550,18 @@ export class PaperScene {
     })
     edge.needsUpdate = true
     this.rim.material.opacity = 1 - state.flat
-    const height = 0.5 + Math.sin(cloth.time * 0.64) * 0.045
-    this.shadow.position.set(hx + 0.08, b.minY - height * 0.3, -0.6)
+    const lift = Math.max(0, rise / cloth.H)
+    const height = 0.5 + Math.sin(cloth.time * 0.64) * 0.045 + lift * cloth.H
+    this.shadow.position.set(hx + 0.08 + pose.x * cloth.W * poseWeight, b.minY - 0.15, -0.6)
     this.shadow.scale.set(cloth.W * (1.15 + height * 0.5), cloth.H * 0.17, 1)
-    ;(this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.36 * (1 - state.flat)
+    ;(this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.36 * (1 - state.flat) / (1 + lift * 3)
 
     this.renderer.render(this.scene, this.camera)
   }
 
   dispose() {
     this.disposed = true
+    window.removeEventListener('themechange', this.syncTheme)
     this.geo.dispose()
     this.rim.geometry.dispose()
     this.rim.material.dispose()
