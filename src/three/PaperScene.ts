@@ -32,7 +32,7 @@ uniform float uFlat;
 uniform float uOpacity;
 uniform sampler2D uCrease;
 uniform float uCut;
-uniform vec3 uRed;
+uniform vec3 uCutColor;
 uniform float uAspect;
 uniform vec2 uLook;
 varying vec2 vUv;
@@ -72,7 +72,7 @@ void main() {
   }
   vec4 cr = texture2D(uCrease, vUv);
   float on = cr.a * step(cr.g, uCut * 1.02) * step(0.001, uCut);
-  col = mix(col, uRed, on);
+  col = mix(col, uCutColor, on);
   gl_FragColor = vec4(col, uOpacity);
 }
 `
@@ -245,7 +245,7 @@ export class PaperScene {
         uOpacity: { value: 1 },
         uCrease: { value: this.creaseTex },
         uCut: { value: 0 },
-        uRed: { value: hex('#E5482B') },
+        uCutColor: { value: hex('#e5482b') },
         uAspect: { value: 0.78 },
 
         uLook: { value: new THREE.Vector2() },
@@ -265,7 +265,7 @@ export class PaperScene {
 
   private syncTheme = () => {
     const palette = getComputedStyle(this.canvas)
-    for (const [uniform, token, fallback] of [['uCard', '--card', '#fcfaf5'], ['uSheet', '--sheet', '#fcfaf5'], ['uRed', '--red', '#b94b35']]) {
+    for (const [uniform, token, fallback] of [['uCard', '--card', '#fcfaf5'], ['uSheet', '--sheet', '#fcfaf5'], ['uCutColor', '--cut-line', '#e5482b']]) {
       this.mat.uniforms[uniform].value.copy(hex(palette.getPropertyValue(token).trim() || fallback))
     }
     this.mat.uniforms.uNight.value = document.documentElement.dataset.theme === 'dark' ? 1 : 0
@@ -346,8 +346,16 @@ export class PaperScene {
     const W = 1600
     const H = Math.round(W / Math.max(0.3, aspect))
     const c = this.creaseCanvas
-    c.width = W
-    c.height = H
+    if (c.width !== W || c.height !== H) {
+      // Theme synchronization may render before the grid is measured. WebGL's
+      // uploaded texture storage cannot grow with the canvas: replace it after
+      // the first measurement and whenever a responsive layout changes size.
+      this.creaseTex.dispose()
+      c.width = W
+      c.height = H
+      this.creaseTex = new THREE.CanvasTexture(c)
+      this.mat.uniforms.uCrease.value = this.creaseTex
+    }
     const g = c.getContext('2d')!
     g.clearRect(0, 0, W, H)
     const grd = g.createLinearGradient(0, 0, W, H)

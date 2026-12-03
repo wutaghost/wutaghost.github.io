@@ -2,6 +2,7 @@
 :root {
   color-scheme: light;
   --sheet: #fcfaf5;
+  --cut-line: #e5482b;
   --art-bg: #24231f;
   --on-dark: #f2efe7;
   --dark-muted: #aaa397;
@@ -15,6 +16,7 @@
   --line: #555b6a;
   --red: #b7bdfb;
   --sheet: #f2efe7;
+  --cut-line: #ff8069;
   --art-bg: #22242c;
   --glow: #dce3ff;
   --glow-soft: #dce3ff24;
